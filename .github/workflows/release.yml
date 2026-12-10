@@ -31,6 +31,7 @@ jobs:
         run: |
           mkdir -p release-assets
           tar -czf release-assets/caddy-manager-source.tar.gz \
+            --exclude='release-assets' \
             --exclude='.git' \
             --exclude='node_modules' \
             --exclude='*.db' \
