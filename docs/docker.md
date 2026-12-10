@@ -63,8 +63,10 @@ reach this container. Add explicit Compose port mappings for TCP/UDP streams.
 Port 4000 and 2019 are reserved for the manager and Caddy administration.
 
 When proxying another container, join its Docker network and use its service name
-and internal port, e.g. `my-app:3000`. `localhost` points to this container. For PHP,
-provide a separate FastCGI container and shared site files. This image is for a
+and internal port, e.g. `my-app:3000`. `localhost` points to this container. The
+upstream PHP template expects `/run/php/php-fpm.sock`; PHP requires a separate
+runtime with that socket and matching site paths mounted into this container.
+This image is for a
 new, container-managed Caddy instance; it does not adopt an existing host Caddy.
 
 Caddy resumes its saved JSON on restart. Domain Matrix changes and the Reload

@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const http = require('node:http');
 const base = 'http://127.0.0.1:8080';
 const password = process.env.ADMIN_PASSWORD;
 const request = (url, options = {}) => fetch(base + url, {
@@ -40,8 +41,22 @@ test('clean image, authentication, real Caddy routing and restart persistence', 
         host: 'smoke.example.test', upstream: '127.0.0.1:4000', ssl: false, force_ssl: false, template: 'proxy'
     }, token));
     assert.equal(domain.status, 200, await domain.clone().text());
-    const route = () => fetch('http://127.0.0.1:18080/api/ping', { headers: { Host: 'smoke.example.test' } });
-    assert.equal((await (await route()).json()).message, 'pong');
+    // Node's fetch normalizes Host to the URL authority; use HTTP directly to
+    // exercise a real virtual host without depending on external DNS.
+    const route = () => new Promise((resolve, reject) => {
+        const req = http.get({ hostname: '127.0.0.1', port: 18080, path: '/api/ping',
+            headers: { Host: 'smoke.example.test' }, timeout: 10000 }, res => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', chunk => body += chunk);
+            res.on('end', () => resolve({ status: res.statusCode, body }));
+        });
+        req.on('error', reject);
+        req.on('timeout', () => req.destroy(new Error('Virtual host request timed out')));
+    });
+    const before = await route();
+    assert.equal(before.status, 200, before.body);
+    assert.equal(JSON.parse(before.body).message, 'pong');
     const configBefore = await (await request('/api/caddy/config/', { headers })).json();
     // Change the password in SQLite, then verify bootstrap never resets it.
     const changedPassword = 'changed-password-stays-after-restart';
@@ -60,5 +75,7 @@ test('clean image, authentication, real Caddy routing and restart persistence', 
     assert.equal(domains.length, 1);
     assert.equal(domains[0].host, 'smoke.example.test');
     assert.deepEqual(await (await request('/api/caddy/config/', { headers })).json(), configBefore);
-    assert.equal((await (await route()).json()).message, 'pong');
+    const after = await route();
+    assert.equal(after.status, 200, after.body);
+    assert.equal(JSON.parse(after.body).message, 'pong');
 });
