@@ -41,7 +41,8 @@ function start() {
             console.error(`[container] ${command}: ${err.message}`);
             shutdown(1);
         });
-        child.on('exit', (code, signal) => {
+        // close also fires when spawning fails, unlike exit.
+        child.on('close', (code, signal) => {
             children.delete(child);
             if (!stopping) {
                 console.error(`[container] ${command} exited (${signal || code}); stopping container`);

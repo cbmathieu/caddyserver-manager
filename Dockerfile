@@ -7,6 +7,9 @@ ARG CADDY_EXTRA_MODULES
 RUN CGO_ENABLED=0 xcaddy build v${CADDY_VERSION} \
     --with github.com/mholt/caddy-l4@83261eddca6a4a20bcdb8790f6393d9e6f140abf \
     ${CADDY_EXTRA_MODULES} --output /usr/bin/caddy
+# xcaddy's official builder adds file capabilities. Remove them: Compose uses
+# an unprivileged-port sysctl and drops capabilities, so exec must not request any.
+RUN if [ -n "$(getcap /usr/bin/caddy)" ]; then setcap -r /usr/bin/caddy; fi
 
 FROM ${NODE_IMAGE} AS frontend-build
 WORKDIR /build
