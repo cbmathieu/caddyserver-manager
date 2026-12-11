@@ -18,7 +18,9 @@ test('upgrade SQLite 5 image volumes to SQLite 6 without losing accounts or rout
     });
     const request = (url, token, body) => fetch('http://127.0.0.1:18081' + url, {
         method: body === undefined ? 'GET' : 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        // A recreate replaces the listener behind the same host port. Do not
+        // reuse a pooled socket belonging to the previous container for POSTs.
+        headers: { 'Content-Type': 'application/json', Connection: 'close', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10000)
     });
     const login = async password => {
