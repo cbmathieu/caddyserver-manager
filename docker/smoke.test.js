@@ -14,6 +14,7 @@ const post = (body, token) => ({ method: 'POST', headers: {
 test('clean image, authentication, real Caddy routing and restart persistence', { timeout: 120000 }, async () => {
     assert.equal((await request('/')).status, 200);
     assert.equal((await request('/api/domains')).status, 401);
+    assert.equal((await request('/api/snippets')).status, 401);
     assert.equal((await request('/api/auth/change-password', post({}))).status, 401);
     for (const username of ['admin', 'asifagaria']) {
         assert.equal((await request('/api/auth/login', post({ username, password: 'caddy123' }))).status, 401);
@@ -22,6 +23,21 @@ test('clean image, authentication, real Caddy routing and restart persistence', 
     assert.equal(login.status, 200);
     const { token } = await login.json();
     const headers = { Authorization: `Bearer ${token}` };
+    const snippetResponse = await request('/api/snippets', post({
+        name: 'security_headers.caddy', content: 'header X-Snippet snippets-smoke\n'
+    }, token));
+    assert.equal(snippetResponse.status, 201, await snippetResponse.clone().text());
+    const snippet = await snippetResponse.json();
+    const adapted = execFileSync('docker', ['compose', 'exec', '-T', 'caddy-manager', 'node', '-e', `
+        const fs = require('node:fs');
+        const {execFileSync} = require('node:child_process');
+        const file = '/data/snippet-import-check.Caddyfile';
+        try {
+            fs.writeFileSync(file, 'http://snippet.example.test {\\n' + process.argv[1] + '\\nrespond "ok"\\n}\\n');
+            process.stdout.write(execFileSync('caddy', ['adapt', '--config', file, '--adapter', 'caddyfile']));
+        } finally { fs.rmSync(file, {force:true}); }
+    `, snippet.importDirective], { encoding: 'utf8' });
+    assert.match(adapted, /snippets-smoke/);
     const users = JSON.parse(execFileSync('docker', ['compose', 'exec', '-T', 'caddy-manager', 'node', '-e',
         "require('./db').all('SELECT username FROM users',(e,r)=>{if(e)process.exit(1);console.log(JSON.stringify(r));process.exit()})"
     ], { encoding: 'utf8' }).trim().split('\n').at(-1));
@@ -58,6 +74,15 @@ test('clean image, authentication, real Caddy routing and restart persistence', 
     assert.equal(before.status, 200, before.body);
     assert.equal(JSON.parse(before.body).message, 'pong');
     const configBefore = await (await request('/api/caddy/config/', { headers })).json();
+    const invalidSite = await request('/api/domains', post({
+        host: 'invalid-snippet.example.test', upstream: '127.0.0.1:9', ssl: false, force_ssl: false, template: 'custom',
+        custom_config: 'import /data/snippets/missing.caddy'
+    }, token));
+    assert.equal(invalidSite.status, 409);
+    assert.deepEqual(await (await request('/api/caddy/config/', { headers })).json(), configBefore);
+    const invalid = (await (await request('/api/domains', { headers })).json()).find(domain => domain.host === 'invalid-snippet.example.test');
+    assert(invalid);
+    assert.equal((await request(`/api/domains/${invalid.id}`, { method: 'DELETE', headers })).status, 200);
     // Change the password in SQLite, then verify bootstrap never resets it.
     const changedPassword = 'changed-password-stays-after-restart';
     assert.equal((await request('/api/auth/change-password', post({ currentPassword: password, newPassword: changedPassword }, token))).status, 200);
@@ -75,6 +100,9 @@ test('clean image, authentication, real Caddy routing and restart persistence', 
     assert.equal(domains.length, 1);
     assert.equal(domains[0].host, 'smoke.example.test');
     assert.deepEqual(await (await request('/api/caddy/config/', { headers })).json(), configBefore);
+    const persistedSnippet = await request('/api/snippets/security_headers.caddy', { headers });
+    assert.equal(persistedSnippet.status, 200);
+    assert.equal((await persistedSnippet.json()).content, snippet.content);
     const after = await route();
     assert.equal(after.status, 200, after.body);
     assert.equal(JSON.parse(after.body).message, 'pong');

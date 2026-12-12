@@ -80,12 +80,18 @@ import Login from './components/Login';
 import SettingsPage from './components/Settings';
 import Documentation from './components/Documentation';
 import Domains from './components/Domains';
+import Snippets from './components/Snippets';
 import CaddyLogo from './components/CaddyLogo';
 import NodeIdentity from './components/NodeIdentity';
 import api from './api';
 
 function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabState] = useState('dashboard');
+  const [hasUnsavedSnippet, setHasUnsavedSnippet] = useState(false);
+  const setActiveTab = next => {
+    if (next !== activeTab && activeTab === 'snippets' && hasUnsavedSnippet && !window.confirm('Discard your unsaved snippet changes?')) return;
+    setActiveTabState(next);
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState(localStorage.getItem('caddy-theme') || 'prism');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -163,6 +169,7 @@ function App() {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'architecture', label: 'Engine Configuration', icon: Cpu },
     { id: 'domains', label: 'Sites & Domains', icon: Server },
+    { id: 'snippets', label: 'Snippets', icon: FileCode },
     { id: 'streams', label: 'Port Forwarding', icon: Cable },
     { id: 'caddyfile', label: 'Code Editor', icon: FileCode },
     { id: 'explorer', label: 'Visual Config', icon: Globe },
@@ -180,8 +187,9 @@ function App() {
 
   const filteredNavItems = useMemo(() => {
     if (!user || !user.permissions) return [];
-    if (user.permissions.includes('all')) return navItems;
-    return navItems.filter(item => !['monetization', 'github'].includes(item.id));
+    const accessible = navItems.filter(item => item.id !== 'snippets' || ['admin', 'superuser'].includes(user.role));
+    if (user.permissions.includes('all')) return accessible;
+    return accessible.filter(item => !['monetization', 'github'].includes(item.id));
   }, [user, navItems]);
 
   // Show loading while checking auth
@@ -545,6 +553,7 @@ function App() {
               {activeTab === 'dashboard' && <Dashboard key="dash" theme={theme} onNavigate={setActiveTab} />}
               {activeTab === 'architecture' && <ArchitectureOverview key="arch" theme={theme} />}
               {activeTab === 'domains' && <Domains key="domains" theme={theme} onNavigate={setActiveTab} />}
+              {activeTab === 'snippets' && ['admin', 'superuser'].includes(user?.role) && <Snippets key="snippets" theme={theme} onDirtyChange={setHasUnsavedSnippet} />}
               {activeTab === 'streams' && <Streams key="streams" theme={theme} />}
               {activeTab === 'caddyfile' && <CaddyfileEditor key="caddyfile" theme={theme} />}
               {activeTab === 'explorer' && <ConfigExplorer key="explorer" theme={theme} />}

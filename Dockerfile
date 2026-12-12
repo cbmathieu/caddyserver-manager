@@ -31,7 +31,7 @@ WORKDIR /app/CaddyServer-backend
 COPY --from=caddy-build /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=backend-build /build/node_modules ./node_modules
 # Deliberate allowlist: never ship the repository's sample DB, accounts or configs.
-COPY CaddyServer-backend/server.js CaddyServer-backend/db.js CaddyServer-backend/auth.js CaddyServer-backend/terminal.js ./
+COPY CaddyServer-backend/server.js CaddyServer-backend/db.js CaddyServer-backend/auth.js CaddyServer-backend/terminal.js CaddyServer-backend/snippets.js ./
 COPY --from=frontend-build /build/dist /app/CaddyServer-frontend/dist
 COPY docker/ /app/docker/
 RUN mkdir -p /data /config /srv && chown -R node:node /app /data /config /srv

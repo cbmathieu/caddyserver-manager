@@ -41,6 +41,11 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Validate container bootstrap
         run: node --test docker/start.test.js
+      - name: Exercise snippet storage and authenticated API
+        working-directory: CaddyServer-backend
+        run: |
+          npm ci --ignore-scripts
+          node --test snippets.test.js
       - name: Build test image
         uses: docker/build-push-action@v6
         with:
@@ -49,6 +54,8 @@ jobs:
           tags: caddy-manager:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Validate snippet imports and failed reload preservation
+        run: docker run --rm --network none --entrypoint node caddy-manager:test --test /app/docker/snippets-integration.test.js
       - name: Start clean stack
         env:
           CADDY_MANAGER_IMAGE: caddy-manager:test

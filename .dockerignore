@@ -9,6 +9,7 @@
 !CaddyServer-backend/db.js
 !CaddyServer-backend/auth.js
 !CaddyServer-backend/terminal.js
+!CaddyServer-backend/snippets.js
 !CaddyServer-frontend/
 !CaddyServer-frontend/**
 CaddyServer-frontend/node_modules
