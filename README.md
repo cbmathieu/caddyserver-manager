@@ -1,5 +1,8 @@
 # Caddy Manager
 
+Manage reusable Caddyfile files from the admin-only **Snippets** screen. See
+[snippet management](docs/snippets.md) for imports, persistence and native-Caddy setup.
+
 ## Docker quick start
 
 Run the dashboard, API and Caddy in one container with persistent storage:

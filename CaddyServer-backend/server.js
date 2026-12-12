@@ -8,6 +8,7 @@ const http = require('http');
 require('dotenv').config();
 const db = require('./db');
 const { createTerminalServer } = require('./terminal');
+const { createSnippetRouter } = require('./snippets');
 const { authMiddleware, setupAuthRoutes, initCredentials } = require('./auth');
 const { exec } = require('child_process');
 const AdmZip = require('adm-zip');
@@ -58,6 +59,7 @@ app.get('/api/system/discovery', (req, res) => {
 
 // Apply auth middleware to all other routes
 app.use(authMiddleware);
+app.use('/api/snippets', createSnippetRouter());
 
 // Host service management and in-place binary replacement belong outside Docker.
 if (CONTAINER_MODE) app.use((req, res, next) => {
@@ -608,7 +610,7 @@ const syncFullCaddyConfig = async () => {
                         const customSites = domains.filter(d => d.template === 'custom' && d.custom_config && d.custom_config.trim() !== '');
 
                         const adaptCustomConfig = (site) => {
-                            return new Promise((resolve) => {
+                            return new Promise((resolve, reject) => {
                                 // Construct Caddyfile
                                 const configContent = `${site.host} {\n${site.custom_config}\n}`;
                                 const tmpFile = path.join(__dirname, `temp_${site.host}_${Date.now()}.caddyfile`);
@@ -619,7 +621,7 @@ const syncFullCaddyConfig = async () => {
 
                                     if (error) {
                                         console.error(`[CUSTOM] Failed to adapt config for ${site.host}:`, stderr);
-                                        resolve(null);
+                                        reject(new Error(`Invalid Custom configuration or snippet for ${site.host}. No Caddy configuration was applied.`));
                                         return;
                                     }
 
@@ -636,10 +638,10 @@ const syncFullCaddyConfig = async () => {
                                                 }
                                             }
                                         }
-                                        resolve(null);
+                                        reject(new Error(`No HTTP routes produced for ${site.host}. No Caddy configuration was applied.`));
                                     } catch (e) {
                                         console.error(`[CUSTOM] Failed to parse JSON for ${site.host}:`, e);
-                                        resolve(null);
+                                        reject(new Error(`Invalid adapted JSON for ${site.host}. No Caddy configuration was applied.`));
                                     }
                                 });
                             });
@@ -882,7 +884,7 @@ const syncFullCaddyConfig = async () => {
                                 }
                                 reject(error);
                             }
-                        });
+                        }).catch(reject);
                         return; // Prevent fallthrough
                     } catch (error) {
                         console.error('[SYNC] Sync failed:', error.response?.data || error.message);
@@ -1084,7 +1086,7 @@ app.post('/api/domains', (req, res) => {
                     console.error('[DOMAINS] Failed to insert domain:', err.message);
                     return res.status(500).json({ error: 'Database error while saving domain', details: err.message });
                 }
-                try { await syncDomainsWithCaddy(); } catch (e) { console.error('[DOMAINS] Sync failed after insert:', e.message); }
+                try { await syncDomainsWithCaddy(); } catch (e) { return res.status(409).json({ error: 'Domain saved, but Caddy configuration was not applied.', details: e.message }); }
                 db.get('SELECT * FROM domains WHERE id = ?', [this.lastID], (err, row) => {
                     if (err) return res.status(500).json({ error: 'Failed to retrieve saved domain' });
                     res.json(deserialize(row));
@@ -1097,7 +1099,7 @@ app.post('/api/domains', (req, res) => {
 app.delete('/api/domains/:id', (req, res) => {
     db.run('DELETE FROM domains WHERE id = ?', req.params.id, async function (err) {
         if (err) return res.status(500).json({ error: err.message });
-        try { await syncDomainsWithCaddy(); } catch (e) { }
+        try { await syncDomainsWithCaddy(); } catch (e) { return res.status(409).json({ error: 'Caddy configuration was not applied.', details: e.message }); }
         res.json({ success: true });
     });
 });
@@ -1105,7 +1107,7 @@ app.delete('/api/domains/:id', (req, res) => {
 app.post('/api/domains/:id/toggle-ssl', (req, res) => {
     db.run('UPDATE domains SET ssl = 1 - ssl WHERE id = ?', req.params.id, async function (err) {
         if (err) return res.status(500).json({ error: err.message });
-        try { await syncDomainsWithCaddy(); } catch (e) { }
+        try { await syncDomainsWithCaddy(); } catch (e) { return res.status(409).json({ error: 'Caddy configuration was not applied.', details: e.message }); }
         res.json({ success: true });
     });
 });
@@ -1118,7 +1120,7 @@ app.put('/api/domains/:id', (req, res) => {
         [host, upstream, logo, ssl ? 1 : 0, template || 'proxy', canonical_type || 'off', upstream_proto || 'http', auth_user || null, auth_pass || null, enable_logging ? 1 : 0, req.body.dns_provider || null, req.body.dns_data ? JSON.stringify(req.body.dns_data) : null, req.body.dns_provider_custom || null, force_ssl ? 1 : 0, http2_enabled ? 1 : 0, hsts_enabled ? 1 : 0, hsts_subdomains ? 1 : 0, blocked_ips || '', allowed_ips || '', lb_policy || 'random', health_check_enabled ? 1 : 0, health_check_path || '/', file_browse_enabled ? 1 : 0, header_rules ? JSON.stringify(header_rules) : '[]', custom_config || '', req.params.id],
         async (err) => {
             if (err) return res.status(500).json({ error: err.message });
-            try { await syncFullCaddyConfig(); } catch (e) { console.error('[DOMAINS] Sync failed:', e); }
+            try { await syncFullCaddyConfig(); } catch (e) { return res.status(409).json({ error: 'Domain saved, but Caddy configuration was not applied.', details: e.message }); }
             res.json({ success: true });
         }
     );

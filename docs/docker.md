@@ -1,5 +1,9 @@
 # Docker installation
 
+The dashboard includes [snippet management](snippets.md). Files persist in
+`/data/snippets`; an external Caddy deployment can set `SNIPPETS_DIR` and mount
+only that directory with write access.
+
 One image contains the React dashboard, Node API and Caddy with Layer4.
 It runs as UID/GID 1000, without systemd, privileged mode or the Docker socket.
 Supported image platforms: Linux amd64 and arm64.
